@@ -143,7 +143,7 @@ internal sealed class BrowserForm : Form
     internal static string ResolveDataRootFolder(string localAppData, bool installedBuild)
     {
         var applicationDataRoot = Path.Combine(localAppData, "NegaheNO Web Browser");
-        return installedBuild ? Path.Combine(applicationDataRoot, "InstalledV2") : applicationDataRoot;
+        return installedBuild ? Path.Combine(applicationDataRoot, "InstalledV3") : applicationDataRoot;
     }
 
     internal static bool ShouldShowLoadingIndicator(string? address) =>
@@ -249,7 +249,7 @@ internal sealed class BrowserForm : Form
         {
             if (e.KeyCode == Keys.Enter)
             {
-                NavigateAddress(_address.Text);
+                NavigateAddress(_address.Text, fromAddressBar: true);
                 e.SuppressKeyPress = true;
             }
         };
@@ -754,7 +754,7 @@ internal sealed class BrowserForm : Form
             core.Settings.IsStatusBarEnabled = true;
             core.NavigationStarting += (_, e) =>
             {
-                if (ShouldShowLoadingIndicator(e.Uri))
+                if (tab.ShouldShowLoadingIndicator(e.Uri))
                     tab.ShowLoadingIndicator();
                 else
                     tab.HideLoadingIndicator();
@@ -788,9 +788,14 @@ internal sealed class BrowserForm : Form
                 SaveSession();
                 if (_activeTab == tab)
                     UpdateNavigationButtons();
+                tab.CompleteLoadingNavigation();
                 tab.HideLoadingIndicator();
             };
-            core.ProcessFailed += (_, _) => tab.HideLoadingIndicator();
+            core.ProcessFailed += (_, _) =>
+            {
+                tab.CompleteLoadingNavigation();
+                tab.HideLoadingIndicator();
+            };
             core.NewWindowRequested += (_, e) =>
             {
                 e.Handled = true;
@@ -1400,7 +1405,7 @@ internal sealed class BrowserForm : Form
         SaveSession();
     }
 
-    private void NavigateAddress(string text)
+    private void NavigateAddress(string text, bool fromAddressBar = false)
     {
         if (string.IsNullOrWhiteSpace(text))
             return;
@@ -1409,6 +1414,9 @@ internal sealed class BrowserForm : Form
         var tab = _activeTab;
         if (tab is null)
             return;
+
+        if (fromAddressBar)
+            tab.RequestLoadingIndicator();
 
         if (Uri.TryCreate(input, UriKind.Absolute, out var absolute)
             && absolute.Scheme is "http" or "https")
@@ -2705,9 +2713,17 @@ internal sealed class BrowserTab(
     private bool _fadeIn = true;
     private const float MinimumLogoOpacity = 0.2f;
     private const float OpacityStep = 0.04f;
+    private readonly LoadingNavigationState _loadingNavigationState = new();
     public bool IsPinned { get; set; }
     public string? Group { get; set; }
     public string LastKnownAddress { get; set; } = "";
+
+    public void RequestLoadingIndicator() => _loadingNavigationState.Request();
+
+    public bool ShouldShowLoadingIndicator(string address) =>
+        _loadingNavigationState.OnNavigationStarting(address);
+
+    public void CompleteLoadingNavigation() => _loadingNavigationState.Complete();
 
     public void ShowLoadingIndicator()
     {
@@ -2749,6 +2765,31 @@ internal sealed class BrowserTab(
         HideLoadingIndicator();
         LoadingTimer.Dispose();
         LoadingLogo.Image?.Dispose();
+    }
+}
+
+internal sealed class LoadingNavigationState
+{
+    private bool _requested;
+    private bool _active;
+
+    public void Request() => _requested = true;
+
+    public bool OnNavigationStarting(string address)
+    {
+        if (_requested)
+        {
+            _requested = false;
+            _active = BrowserForm.ShouldShowLoadingIndicator(address);
+        }
+
+        return _active;
+    }
+
+    public void Complete()
+    {
+        _requested = false;
+        _active = false;
     }
 }
 

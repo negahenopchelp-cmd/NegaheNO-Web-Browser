@@ -216,8 +216,9 @@ static void TestInstalledDataRootIsolation()
     var developmentRoot = BrowserForm.ResolveDataRootFolder(localAppData, installedBuild: false);
     var installedRoot = BrowserForm.ResolveDataRootFolder(localAppData, installedBuild: true);
     Equal(Path.Combine(localAppData, "NegaheNO Web Browser"), developmentRoot);
-    Equal(Path.Combine(developmentRoot, "InstalledV2"), installedRoot);
+    Equal(Path.Combine(developmentRoot, "InstalledV3"), installedRoot);
     False(installedRoot.Equals(Path.Combine(developmentRoot, "Installed"), StringComparison.OrdinalIgnoreCase));
+    False(installedRoot.Equals(Path.Combine(developmentRoot, "InstalledV2"), StringComparison.OrdinalIgnoreCase));
     False(developmentRoot.Equals(installedRoot, StringComparison.OrdinalIgnoreCase));
 }
 
@@ -271,6 +272,16 @@ static void TestLoadingIndicatorAddressFilter()
     False(BrowserForm.ShouldShowLoadingIndicator("about:blank"));
     False(BrowserForm.ShouldShowLoadingIndicator(""));
     False(BrowserForm.ShouldShowLoadingIndicator("not a URL"));
+
+    var navigation = new LoadingNavigationState();
+    False(navigation.OnNavigationStarting("https://restored.example"));
+    navigation.Request();
+    True(navigation.OnNavigationStarting("https://typed.example"));
+    True(navigation.OnNavigationStarting("https://redirected.example"));
+    navigation.Complete();
+    False(navigation.OnNavigationStarting("https://clicked-link.example"));
+    navigation.Request();
+    False(navigation.OnNavigationStarting("about:blank"));
 }
 
 static void TestTabSessionPersistence()
