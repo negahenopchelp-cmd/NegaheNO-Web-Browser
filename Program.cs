@@ -277,7 +277,12 @@ internal sealed class BrowserForm : Form
         RebuildBookmarkBar();
         Shown += (_, _) => RestoreTabs();
         FormClosing += (_, _) => SaveSession();
-        FormClosed += (_, _) => _toolTip.Dispose();
+        FormClosed += (_, _) =>
+        {
+            _toolTip.Dispose();
+            foreach (var tab in _browserTabs)
+                tab.DisposeLoadingIndicator();
+        };
         if (privateMode)
             FormClosed += (_, _) => CleanupPrivateProfile();
     }
@@ -654,6 +659,27 @@ internal sealed class BrowserForm : Form
         var page = new Panel { Dock = DockStyle.Fill, Visible = false, BackColor = WindowColor };
         var browser = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.White };
         page.Controls.Add(browser);
+
+        var loadingOverlay = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Visible = false };
+        var loadingLogo = new PictureBox
+        {
+            SizeMode = PictureBoxSizeMode.Zoom,
+            Image = Image.FromFile(Path.Combine(AppContext.BaseDirectory, "Assets", "negahe-no-logo.jpg")),
+            AccessibleName = "NegaheNO Web Browser loading logo"
+        };
+        var loadingText = new Label
+        {
+            Text = "در حال بارگذاری...",
+            AutoSize = true,
+            ForeColor = AccentColor,
+            Font = new Font("Segoe UI", 12F, FontStyle.Bold),
+            TextAlign = ContentAlignment.MiddleCenter
+        };
+        loadingOverlay.Controls.Add(loadingLogo);
+        loadingOverlay.Controls.Add(loadingText);
+        loadingOverlay.Resize += (_, _) => LayoutLoadingIndicator(loadingOverlay, loadingLogo, loadingText);
+        page.Controls.Add(loadingOverlay);
+        LayoutLoadingIndicator(loadingOverlay, loadingLogo, loadingText);
         _views.Controls.Add(page);
 
         var tabButton = new Button
@@ -672,7 +698,9 @@ internal sealed class BrowserForm : Form
         tabButton.FlatAppearance.MouseOverBackColor = SurfaceColor;
         tabButton.Resize += (_, _) => SetRoundedRegion(tabButton, 11);
         _tabs.Controls.Add(tabButton);
-        var tab = new BrowserTab(page, browser, tabButton);
+        var loadingTimer = new System.Windows.Forms.Timer { Interval = 500 };
+        var tab = new BrowserTab(page, browser, tabButton, loadingOverlay, loadingLogo, loadingText, loadingTimer);
+        loadingTimer.Tick += (_, _) => tab.LoadingLogo.Visible = !tab.LoadingLogo.Visible;
         tab.LastKnownAddress = address ?? "";
         _browserTabs.Add(tab);
         tab.TabButton.MouseUp += (_, e) =>
@@ -695,6 +723,18 @@ internal sealed class BrowserForm : Form
         return tab;
     }
 
+    private static void LayoutLoadingIndicator(Panel overlay, PictureBox logo, Label text)
+    {
+        var width = Math.Max(1, Math.Min(420, overlay.ClientSize.Width - 48));
+        var height = (int)(width * 2.0 / 3.0);
+        var totalHeight = height + text.Height + 16;
+        var top = Math.Max(0, (overlay.ClientSize.Height - totalHeight) / 2);
+        logo.SetBounds((overlay.ClientSize.Width - width) / 2, top, width, height);
+        text.Location = new Point(
+            (overlay.ClientSize.Width - text.Width) / 2,
+            top + height + 12);
+    }
+
     private async Task InitializeTabAsync(BrowserTab tab, string? address)
     {
         try
@@ -708,6 +748,7 @@ internal sealed class BrowserForm : Form
             core.Profile.DefaultDownloadFolderPath = _downloadsFolder;
             core.Settings.AreDefaultContextMenusEnabled = true;
             core.Settings.IsStatusBarEnabled = true;
+            core.NavigationStarting += (_, _) => tab.ShowLoadingIndicator();
             core.PermissionRequested += (_, e) => HandlePermissionRequest(tab, e);
             core.DocumentTitleChanged += (_, _) => UpdateTabTitle(tab);
             core.SourceChanged += (_, _) =>
@@ -737,7 +778,9 @@ internal sealed class BrowserForm : Form
                 SaveSession();
                 if (_activeTab == tab)
                     UpdateNavigationButtons();
+                tab.HideLoadingIndicator();
             };
+            core.ProcessFailed += (_, _) => tab.HideLoadingIndicator();
             core.NewWindowRequested += (_, e) =>
             {
                 e.Handled = true;
@@ -1336,6 +1379,7 @@ internal sealed class BrowserForm : Form
 
         var index = _browserTabs.IndexOf(tab);
         _browserTabs.Remove(tab);
+        tab.DisposeLoadingIndicator();
         _tabs.Controls.Remove(tab.TabButton);
         _views.Controls.Remove(tab.Page);
         tab.TabButton.Dispose();
@@ -2636,14 +2680,43 @@ internal sealed class BrowserMenuColorTable : ProfessionalColorTable
     public override Color SeparatorLight => Color.White;
 }
 
-internal sealed class BrowserTab(Panel page, WebView2 view, Button tabButton)
+internal sealed class BrowserTab(
+    Panel page, WebView2 view, Button tabButton,
+    Panel loadingOverlay, PictureBox loadingLogo, Label loadingText,
+    System.Windows.Forms.Timer loadingTimer)
 {
     public Panel Page { get; } = page;
     public WebView2 View { get; } = view;
     public Button TabButton { get; } = tabButton;
+    public Panel LoadingOverlay { get; } = loadingOverlay;
+    public PictureBox LoadingLogo { get; } = loadingLogo;
+    public Label LoadingText { get; } = loadingText;
+    private System.Windows.Forms.Timer LoadingTimer { get; } = loadingTimer;
     public bool IsPinned { get; set; }
     public string? Group { get; set; }
     public string LastKnownAddress { get; set; } = "";
+
+    public void ShowLoadingIndicator()
+    {
+        LoadingLogo.Visible = true;
+        LoadingOverlay.Visible = true;
+        LoadingOverlay.BringToFront();
+        LoadingTimer.Start();
+    }
+
+    public void HideLoadingIndicator()
+    {
+        LoadingTimer.Stop();
+        LoadingLogo.Visible = true;
+        LoadingOverlay.Visible = false;
+    }
+
+    public void DisposeLoadingIndicator()
+    {
+        HideLoadingIndicator();
+        LoadingTimer.Dispose();
+        LoadingLogo.Image?.Dispose();
+    }
 }
 
 internal sealed class BrowserData

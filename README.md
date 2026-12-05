@@ -10,6 +10,7 @@ Its light lavender toolbar, rounded active tabs and address field, and top-right
 - Separate named profiles, each with its own WebView2 site data, history, bookmarks, downloads, OAuth state, and DPAPI-protected password vault.
 - Temporary private windows use an isolated WebView2 profile and attempt to remove its local data when closed.
 - Address bar for HTTPS/HTTP URLs and Google search queries.
+- Centered NegaheNO logo loading indicator that blinks during page navigation.
 - Back, forward, reload, and a one-click bookmark toggle.
 - Persistent bookmarks and browsing history, plus a manageable bookmarks toolbar.
 - Search open tabs; configurable startup sites, new-tab homepage, search engine, keyboard shortcuts, default zoom, and font size.
