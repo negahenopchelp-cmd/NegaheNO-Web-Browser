@@ -143,7 +143,7 @@ internal sealed class BrowserForm : Form
     internal static string ResolveDataRootFolder(string localAppData, bool installedBuild)
     {
         var applicationDataRoot = Path.Combine(localAppData, "NegaheNO Web Browser");
-        return installedBuild ? Path.Combine(applicationDataRoot, "Installed") : applicationDataRoot;
+        return installedBuild ? Path.Combine(applicationDataRoot, "InstalledV2") : applicationDataRoot;
     }
 
     public BrowserForm() : this(ProfileRegistry.Default)
@@ -179,38 +179,50 @@ internal sealed class BrowserForm : Form
         Font = new Font("Segoe UI", 9F);
         Icon = new Icon(Path.Combine(AppContext.BaseDirectory, "Assets", "negahe-no.ico"));
 
-        var top = new Panel { Dock = DockStyle.Top, Height = privateMode ? 140 : 118, BackColor = WindowColor };
-        _tabs.Location = new Point(0, 0);
-        _tabs.Size = new Size(top.ClientSize.Width, 40);
-        _tabs.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        var top = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            Height = privateMode ? 138 : 116,
+            ColumnCount = 1,
+            RowCount = privateMode ? 4 : 3,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty,
+            BackColor = WindowColor
+        };
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        top.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+        if (privateMode)
+            top.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
+        top.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        top.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+
+        _tabs.Dock = DockStyle.Fill;
+        _tabs.Margin = Padding.Empty;
         _tabs.WrapContents = false;
         _tabs.AutoScroll = true;
         _tabs.Padding = new Padding(8, 5, 8, 0);
         _tabs.BackColor = TabStripColor;
-        top.Controls.Add(_tabs);
+        top.Controls.Add(_tabs, 0, 0);
 
+        var row = 1;
         if (privateMode)
         {
             var privateNotice = new Label
             {
                 Text = "Private window · this temporary profile is removed when the window closes",
-                Location = new Point(0, 40),
-                Size = new Size(top.ClientSize.Width, 22),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-                Height = 22,
+                Dock = DockStyle.Fill,
+                Margin = Padding.Empty,
                 TextAlign = ContentAlignment.MiddleCenter,
                 BackColor = Color.FromArgb(245, 237, 255),
                 ForeColor = AccentColor
             };
-            top.Controls.Add(privateNotice);
-            top.Controls.SetChildIndex(privateNotice, 1);
+            top.Controls.Add(privateNotice, 0, row++);
         }
 
         var toolbar = new FlowLayoutPanel
         {
-            Location = new Point(0, privateMode ? 62 : 40),
-            Size = new Size(top.ClientSize.Width, 42),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            Dock = DockStyle.Fill,
+            Margin = Padding.Empty,
             WrapContents = false,
             AutoScroll = true,
             Padding = new Padding(10, 4, 10, 4),
@@ -244,21 +256,21 @@ internal sealed class BrowserForm : Form
         _applicationMenuButton.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
         _applicationMenuButton.ForeColor = AccentColor;
         toolbar.Resize += (_, _) => ResizeAddressBar(toolbar);
-        top.Controls.Add(toolbar);
+        top.Controls.Add(toolbar, 0, row++);
 
-        _bookmarkBar.Location = new Point(0, privateMode ? 104 : 82);
-        _bookmarkBar.Size = new Size(top.ClientSize.Width, 34);
-        _bookmarkBar.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        _bookmarkBar.Dock = DockStyle.Fill;
+        _bookmarkBar.Margin = Padding.Empty;
         _bookmarkBar.WrapContents = false;
         _bookmarkBar.AutoScroll = true;
         _bookmarkBar.Padding = new Padding(12, 1, 0, 2);
         _bookmarkBar.BackColor = SurfaceColor;
         _bookmarkBar.Visible = _data.Settings.ShowBookmarksBar;
-        top.Controls.Add(_bookmarkBar);
+        top.Controls.Add(_bookmarkBar, 0, row);
         _views.Dock = DockStyle.Fill;
         _views.BackColor = WindowColor;
         Controls.Add(_views);
         Controls.Add(top);
+        ResizeAddressBar(toolbar);
 
         var newTabButton = AddToolbarButton(_tabs, "+", "New tab", () => AddTab());
         newTabButton.Margin = new Padding(5, 1, 2, 1);
@@ -294,9 +306,14 @@ internal sealed class BrowserForm : Form
         return button;
     }
 
-    private void ResizeAddressBar(Control toolbar)
+    private void ResizeAddressBar(FlowLayoutPanel toolbar)
     {
-        _address.Width = Math.Max(220, toolbar.ClientSize.Width - 340);
+        var fixedWidth = toolbar.Controls.Cast<Control>()
+            .Where(control => control != _address)
+            .Sum(control => control.Width + control.Margin.Horizontal);
+        var availableWidth = toolbar.ClientSize.Width - toolbar.Padding.Horizontal
+            - fixedWidth - _address.Margin.Horizontal;
+        _address.Width = Math.Max(120, availableWidth);
         SetRoundedRegion(_address, 15);
     }
 

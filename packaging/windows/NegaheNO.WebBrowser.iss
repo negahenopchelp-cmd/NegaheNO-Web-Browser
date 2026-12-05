@@ -32,7 +32,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 
 [Files]
-Source: "..\..\dist\publish\*"; DestDir: "{app}"; Excludes: "*.pdb,*.xml"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\dist\publish\*"; DestDir: "{app}"; Excludes: "*.pdb,*.xml,browser-data.json,profiles.json,password-vault.json,open-tabs.json,browser-errors.log,*.tmp"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\dist\MicrosoftEdgeWebView2Setup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
 Source: "installed-profile-root.txt"; DestDir: "{app}"; Flags: ignoreversion
 

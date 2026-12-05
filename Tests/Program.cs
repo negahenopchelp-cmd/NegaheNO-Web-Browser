@@ -215,7 +215,8 @@ static void TestInstalledDataRootIsolation()
     var developmentRoot = BrowserForm.ResolveDataRootFolder(localAppData, installedBuild: false);
     var installedRoot = BrowserForm.ResolveDataRootFolder(localAppData, installedBuild: true);
     Equal(Path.Combine(localAppData, "NegaheNO Web Browser"), developmentRoot);
-    Equal(Path.Combine(developmentRoot, "Installed"), installedRoot);
+    Equal(Path.Combine(developmentRoot, "InstalledV2"), installedRoot);
+    False(installedRoot.Equals(Path.Combine(developmentRoot, "Installed"), StringComparison.OrdinalIgnoreCase));
     False(developmentRoot.Equals(installedRoot, StringComparison.OrdinalIgnoreCase));
 }
 
