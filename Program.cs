@@ -661,10 +661,10 @@ internal sealed class BrowserForm : Form
         page.Controls.Add(browser);
 
         var loadingOverlay = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Visible = false };
-        var loadingLogo = new PictureBox
+        var loadingLogo = new FadingLogoPictureBox
         {
-            SizeMode = PictureBoxSizeMode.Zoom,
             Image = Image.FromFile(Path.Combine(AppContext.BaseDirectory, "Assets", "negahe-no-logo.jpg")),
+            BackColor = Color.White,
             AccessibleName = "NegaheNO Web Browser loading logo"
         };
         var loadingText = new Label
@@ -698,9 +698,9 @@ internal sealed class BrowserForm : Form
         tabButton.FlatAppearance.MouseOverBackColor = SurfaceColor;
         tabButton.Resize += (_, _) => SetRoundedRegion(tabButton, 11);
         _tabs.Controls.Add(tabButton);
-        var loadingTimer = new System.Windows.Forms.Timer { Interval = 500 };
+        var loadingTimer = new System.Windows.Forms.Timer { Interval = 40 };
         var tab = new BrowserTab(page, browser, tabButton, loadingOverlay, loadingLogo, loadingText, loadingTimer);
-        loadingTimer.Tick += (_, _) => tab.LoadingLogo.Visible = !tab.LoadingLogo.Visible;
+        loadingTimer.Tick += (_, _) => tab.AdvanceLoadingAnimation();
         tab.LastKnownAddress = address ?? "";
         _browserTabs.Add(tab);
         tab.TabButton.MouseUp += (_, e) =>
@@ -2682,16 +2682,19 @@ internal sealed class BrowserMenuColorTable : ProfessionalColorTable
 
 internal sealed class BrowserTab(
     Panel page, WebView2 view, Button tabButton,
-    Panel loadingOverlay, PictureBox loadingLogo, Label loadingText,
+    Panel loadingOverlay, FadingLogoPictureBox loadingLogo, Label loadingText,
     System.Windows.Forms.Timer loadingTimer)
 {
     public Panel Page { get; } = page;
     public WebView2 View { get; } = view;
     public Button TabButton { get; } = tabButton;
     public Panel LoadingOverlay { get; } = loadingOverlay;
-    public PictureBox LoadingLogo { get; } = loadingLogo;
+    public FadingLogoPictureBox LoadingLogo { get; } = loadingLogo;
     public Label LoadingText { get; } = loadingText;
     private System.Windows.Forms.Timer LoadingTimer { get; } = loadingTimer;
+    private bool _fadeIn = true;
+    private const float MinimumLogoOpacity = 0.2f;
+    private const float OpacityStep = 0.04f;
     public bool IsPinned { get; set; }
     public string? Group { get; set; }
     public string LastKnownAddress { get; set; } = "";
@@ -2699,15 +2702,35 @@ internal sealed class BrowserTab(
     public void ShowLoadingIndicator()
     {
         LoadingLogo.Visible = true;
+        LoadingLogo.ImageOpacity = MinimumLogoOpacity;
+        _fadeIn = true;
         LoadingOverlay.Visible = true;
         LoadingOverlay.BringToFront();
         LoadingTimer.Start();
+    }
+
+    public void AdvanceLoadingAnimation()
+    {
+        var opacity = LoadingLogo.ImageOpacity + (_fadeIn ? OpacityStep : -OpacityStep);
+        if (opacity >= 1f)
+        {
+            opacity = 1f;
+            _fadeIn = false;
+        }
+        else if (opacity <= MinimumLogoOpacity)
+        {
+            opacity = MinimumLogoOpacity;
+            _fadeIn = true;
+        }
+
+        LoadingLogo.ImageOpacity = opacity;
     }
 
     public void HideLoadingIndicator()
     {
         LoadingTimer.Stop();
         LoadingLogo.Visible = true;
+        LoadingLogo.ImageOpacity = 1f;
         LoadingOverlay.Visible = false;
     }
 
@@ -2716,6 +2739,52 @@ internal sealed class BrowserTab(
         HideLoadingIndicator();
         LoadingTimer.Dispose();
         LoadingLogo.Image?.Dispose();
+    }
+}
+
+internal sealed class FadingLogoPictureBox : PictureBox
+{
+    private float _imageOpacity = 1f;
+
+    [System.ComponentModel.DesignerSerializationVisibility(
+        System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public float ImageOpacity
+    {
+        get => _imageOpacity;
+        set
+        {
+            _imageOpacity = Math.Clamp(value, 0f, 1f);
+            Invalidate();
+        }
+    }
+
+    public FadingLogoPictureBox()
+    {
+        SetStyle(ControlStyles.UserPaint
+            | ControlStyles.AllPaintingInWmPaint
+            | ControlStyles.OptimizedDoubleBuffer
+            | ControlStyles.ResizeRedraw, true);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if (Image is null || ClientSize.Width <= 0 || ClientSize.Height <= 0)
+            return;
+
+        var scale = Math.Min((float)ClientSize.Width / Image.Width, (float)ClientSize.Height / Image.Height);
+        var width = Math.Max(1, (int)(Image.Width * scale));
+        var height = Math.Max(1, (int)(Image.Height * scale));
+        var destination = new Rectangle(
+            (ClientSize.Width - width) / 2,
+            (ClientSize.Height - height) / 2,
+            width,
+            height);
+        using var attributes = new System.Drawing.Imaging.ImageAttributes();
+        var colorMatrix = new System.Drawing.Imaging.ColorMatrix { Matrix33 = ImageOpacity };
+        attributes.SetColorMatrix(colorMatrix, System.Drawing.Imaging.ColorMatrixFlag.Default,
+            System.Drawing.Imaging.ColorAdjustType.Bitmap);
+        e.Graphics.DrawImage(Image, destination, 0, 0, Image.Width, Image.Height,
+            GraphicsUnit.Pixel, attributes);
     }
 }
 
