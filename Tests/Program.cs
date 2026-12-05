@@ -18,6 +18,7 @@ var tests = new (string Name, Action Run)[]
     ("Unhandled browser exceptions are written to a diagnostic log", TestBrowserDiagnostics),
     ("All-time browsing-data clearing avoids an invalid minimum date", TestClearBrowsingDataStartTime),
     ("Release checker accepts only newer tagged installer releases", TestBrowserUpdateChecker),
+    ("Loading indicator is limited to web address navigation", TestLoadingIndicatorAddressFilter),
     ("Tab sessions restore valid URLs and tab metadata", TestTabSessionPersistence)
 };
 
@@ -261,6 +262,15 @@ static void TestBrowserUpdateChecker()
         update.ReleasePageUrl.AbsoluteUri);
     Equal<BrowserUpdate?>(null,
         BrowserUpdateChecker.ParseLatestRelease(document.RootElement, new Version(1, 0, 4, 0)));
+}
+
+static void TestLoadingIndicatorAddressFilter()
+{
+    True(BrowserForm.ShouldShowLoadingIndicator("https://example.com"));
+    True(BrowserForm.ShouldShowLoadingIndicator("http://example.com"));
+    False(BrowserForm.ShouldShowLoadingIndicator("about:blank"));
+    False(BrowserForm.ShouldShowLoadingIndicator(""));
+    False(BrowserForm.ShouldShowLoadingIndicator("not a URL"));
 }
 
 static void TestTabSessionPersistence()

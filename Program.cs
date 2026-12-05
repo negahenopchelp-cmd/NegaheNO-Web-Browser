@@ -146,6 +146,10 @@ internal sealed class BrowserForm : Form
         return installedBuild ? Path.Combine(applicationDataRoot, "InstalledV2") : applicationDataRoot;
     }
 
+    internal static bool ShouldShowLoadingIndicator(string? address) =>
+        Uri.TryCreate(address, UriKind.Absolute, out var uri)
+        && uri.Scheme is "http" or "https";
+
     public BrowserForm() : this(ProfileRegistry.Default)
     {
     }
@@ -748,7 +752,13 @@ internal sealed class BrowserForm : Form
             core.Profile.DefaultDownloadFolderPath = _downloadsFolder;
             core.Settings.AreDefaultContextMenusEnabled = true;
             core.Settings.IsStatusBarEnabled = true;
-            core.NavigationStarting += (_, _) => tab.ShowLoadingIndicator();
+            core.NavigationStarting += (_, e) =>
+            {
+                if (ShouldShowLoadingIndicator(e.Uri))
+                    tab.ShowLoadingIndicator();
+                else
+                    tab.HideLoadingIndicator();
+            };
             core.PermissionRequested += (_, e) => HandlePermissionRequest(tab, e);
             core.DocumentTitleChanged += (_, _) => UpdateTabTitle(tab);
             core.SourceChanged += (_, _) =>
