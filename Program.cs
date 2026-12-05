@@ -131,6 +131,7 @@ internal sealed class BrowserForm : Form
     private Panel? _libraryPanel;
     private BrowserTab? _activeTab;
     private bool _restoringTabs;
+    private bool _googleOperationInProgress;
     private Button? _securityButton;
 
     private static string ResolveDataRootFolder()
@@ -1582,8 +1583,8 @@ internal sealed class BrowserForm : Form
         var actions = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 38,
-            WrapContents = false,
+            Height = kind == LibraryKind.Google ? 72 : 38,
+            WrapContents = kind == LibraryKind.Google,
             BackColor = SurfaceColor,
             Padding = new Padding(0, 0, 0, 4)
         };
@@ -1691,14 +1692,26 @@ internal sealed class BrowserForm : Form
         {
             AddLibraryRow(
                 list,
-                _googleAccount.IsConnected ? $"Connected: {_googleAccount.AccountEmail ?? "Google account"}" : "Not connected",
-                "Only bookmarks, browsing history, and search preference are synced. Passwords stay on this PC.",
+                _googleOperationInProgress
+                    ? "Connecting to Google…"
+                    : _googleAccount.IsConnected
+                        ? $"Connected: {_googleAccount.AccountEmail ?? "Google account"}"
+                        : "Google account not connected",
+                _googleOperationInProgress
+                    ? "Finish the Google approval in your browser. This panel updates when sign-in and sync finish."
+                    : "Connect once, then use Sync now to merge bookmarks, history, and search preference.",
                 () => { },
                 null);
             AddLibraryRow(
                 list,
-                "Google Drive storage",
-                "Uses your account's app-data storage and its existing quota; available space is controlled by Google.",
+                "Private Google Drive storage",
+                "Browser data is stored in this app's private Drive area and uses your Google account quota. It may not appear in My Drive.",
+                () => { },
+                null);
+            AddLibraryRow(
+                list,
+                "Passwords and Chrome bookmarks",
+                "Passwords stay on this PC. To bring in Chrome bookmarks, export them as HTML and choose Bookmarks → Import bookmarks.",
                 () => { },
                 null);
         }
@@ -1708,15 +1721,27 @@ internal sealed class BrowserForm : Form
     {
         if (_isPrivate)
             return;
+        if (_googleOperationInProgress)
+        {
+            AddToolbarButton(actions, "Connecting…", "Waiting for Google sign-in and sync to finish", () => { }).Enabled = false;
+            return;
+        }
+
         if (!_googleAccount.IsConnected)
-            AddToolbarButton(actions, "Sign in & sync", "Sign in to Google and sync browser data", SignInAndSync);
+        {
+            AddToolbarButton(actions,
+                string.IsNullOrWhiteSpace(_googleAccount.ClientId) ? "Set up & sync" : "Connect & sync",
+                "Connect your Google account and sync browser data", SignInAndSync);
+            if (!string.IsNullOrWhiteSpace(_googleAccount.ClientId))
+                AddToolbarButton(actions, "OAuth setup", "Review or change Google OAuth setup",
+                    () => ConfigureGoogleClient());
+        }
         else
         {
             AddToolbarButton(actions, "Sync now", "Merge and sync browser data with Google Drive", SyncGoogleData);
+            AddToolbarButton(actions, "Reconnect", "Sign in to Google again and sync", SignInAndSync);
             AddToolbarButton(actions, "Disconnect", "Sign out of Google on this device", SignOutGoogle);
         }
-
-        AddToolbarButton(actions, "OAuth setup", "Set up a Google OAuth Desktop app client ID", ConfigureGoogleClient);
     }
 
     private void ConfigurePermissionForCurrentSite()
@@ -2356,54 +2381,79 @@ internal sealed class BrowserForm : Form
             settings.KeyboardShortcuts.TryAdd(shortcut.Key, (int)shortcut.Value);
     }
 
-    private void ConfigureGoogleClient()
+    private bool ConfigureGoogleClient()
     {
         using var dialog = new Form
         {
-            Text = "Google OAuth setup",
+            Text = "Google account setup",
             FormBorderStyle = FormBorderStyle.FixedDialog,
             StartPosition = FormStartPosition.CenterParent,
             MinimizeBox = false,
             MaximizeBox = false,
-            ClientSize = new Size(540, 230),
+            ClientSize = new Size(580, 310),
             BackColor = WindowColor,
             ForeColor = TextColor,
             Font = Font
         };
         var info = new Label
         {
-            Text = "Create an OAuth client ID for a Desktop app in Google Cloud Console. Enable the Google Drive API and configure the OAuth consent screen. No client secret is needed.",
-            Location = new Point(18, 18),
-            Size = new Size(500, 60),
+            Text = "One-time setup in Google Cloud:\n1. Create a project and enable the Google Drive API.\n2. Configure the OAuth consent screen; if it is in Testing, add your Google account as a test user.\n3. Create an OAuth client ID for a Desktop app, then copy its client ID here. No client secret is needed.",
+            Location = new Point(18, 16),
+            Size = new Size(544, 100),
             ForeColor = TextColor
+        };
+        var clientIdLabel = new Label
+        {
+            Text = "Desktop app client ID",
+            Location = new Point(18, 120),
+            AutoSize = true
         };
         var clientId = new TextBox
         {
             Text = _googleAccount.ClientId ?? "",
-            Location = new Point(18, 92),
-            Size = new Size(500, 28),
+            Location = new Point(18, 145),
+            Size = new Size(544, 28),
             BackColor = SurfaceColor,
             ForeColor = TextColor
         };
+        var openCloudConsole = new LinkLabel
+        {
+            Text = "Open Google Cloud Console",
+            Location = new Point(18, 185),
+            AutoSize = true
+        };
+        openCloudConsole.LinkClicked += (_, _) =>
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(
+                    "https://console.cloud.google.com/auth/clients") { UseShellExecute = true });
+            }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                MessageBox.Show(dialog, $"Google Cloud Console could not be opened.\n\n{ex.Message}",
+                    Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        };
         var save = new Button
         {
-            Text = "Save client ID",
+            Text = "Save & continue",
             DialogResult = DialogResult.OK,
-            Location = new Point(398, 178),
-            Size = new Size(120, 32)
+            Location = new Point(407, 250),
+            Size = new Size(155, 34)
         };
         var cancel = new Button
         {
             Text = "Cancel",
             DialogResult = DialogResult.Cancel,
-            Location = new Point(308, 178),
-            Size = new Size(80, 32)
+            Location = new Point(317, 250),
+            Size = new Size(82, 34)
         };
-        dialog.Controls.AddRange([info, clientId, save, cancel]);
+        dialog.Controls.AddRange([info, clientIdLabel, clientId, openCloudConsole, save, cancel]);
         dialog.AcceptButton = save;
         dialog.CancelButton = cancel;
         if (dialog.ShowDialog(this) != DialogResult.OK)
-            return;
+            return false;
 
         try
         {
@@ -2413,38 +2463,41 @@ internal sealed class BrowserForm : Form
                 MessageBox.Show(this,
                     "Disconnect the current Google account before changing its OAuth client ID.",
                     Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
+                return false;
             }
             _googleAccount.SaveClientId(clientId.Text);
-            ShowLibrary(LibraryKind.Google);
+            return true;
         }
         catch (ArgumentException ex)
         {
             MessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             MessageBox.Show(this, $"Google OAuth settings could not be saved.\n\n{ex.Message}",
                 Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return false;
         }
     }
 
     private async void SignInAndSync()
     {
+        if (_googleOperationInProgress)
+            return;
+
+        _googleOperationInProgress = true;
+        ShowLibrary(LibraryKind.Google);
         try
         {
-            if (string.IsNullOrWhiteSpace(_googleAccount.ClientId))
-            {
-                ConfigureGoogleClient();
-                if (string.IsNullOrWhiteSpace(_googleAccount.ClientId))
-                    return;
-            }
+            if (string.IsNullOrWhiteSpace(_googleAccount.ClientId) && !ConfigureGoogleClient())
+                return;
 
             await _googleAccount.SignInAsync();
-            await SyncGoogleDataCoreAsync();
-            MessageBox.Show(this, $"Signed in and synced browser data with {_googleAccount.AccountEmail}.",
+            var result = await SyncGoogleDataCoreAsync();
+            MessageBox.Show(this,
+                $"Signed in as {_googleAccount.AccountEmail} and synced {result.BookmarkCount} bookmark(s) and {result.HistoryCount} history item(s).",
                 Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
-            ShowLibrary(LibraryKind.Google);
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or IOException
             or CryptographicException or InvalidDataException or OperationCanceledException or SocketException
@@ -2453,26 +2506,43 @@ internal sealed class BrowserForm : Form
             MessageBox.Show(this, $"Google sign-in or sync failed.\n\n{ex.Message}",
                 Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
+        finally
+        {
+            _googleOperationInProgress = false;
+            if (!IsDisposed)
+                ShowLibrary(LibraryKind.Google);
+        }
     }
 
     private async void SyncGoogleData()
     {
+        if (_googleOperationInProgress)
+            return;
+
+        _googleOperationInProgress = true;
+        ShowLibrary(LibraryKind.Google);
         try
         {
-            await SyncGoogleDataCoreAsync();
-            MessageBox.Show(this, $"Browser data synced with {_googleAccount.AccountEmail}.",
+            var result = await SyncGoogleDataCoreAsync();
+            MessageBox.Show(this,
+                $"Synced {result.BookmarkCount} bookmark(s) and {result.HistoryCount} history item(s) with {_googleAccount.AccountEmail}.",
                 Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
-            ShowLibrary(LibraryKind.Google);
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or IOException
-            or CryptographicException or InvalidDataException or OperationCanceledException)
+            or CryptographicException or InvalidDataException or OperationCanceledException or UnauthorizedAccessException)
         {
             MessageBox.Show(this, $"Google Drive sync failed. Check your connection and account storage quota.\n\n{ex.Message}",
                 Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
+        finally
+        {
+            _googleOperationInProgress = false;
+            if (!IsDisposed)
+                ShowLibrary(LibraryKind.Google);
+        }
     }
 
-    private async Task SyncGoogleDataCoreAsync()
+    private async Task<GoogleSyncSummary> SyncGoogleDataCoreAsync()
     {
         var local = new BrowserSyncData
         {
@@ -2496,7 +2566,10 @@ internal sealed class BrowserForm : Form
         _bookmarkBar.Visible = _data.Settings.ShowBookmarksBar;
         RebuildBookmarkBar();
         UpdateBookmarkButton();
+        return new GoogleSyncSummary(_data.Bookmarks.Count, _data.History.Count);
     }
+
+    private sealed record GoogleSyncSummary(int BookmarkCount, int HistoryCount);
 
     private async void SignOutGoogle()
     {
