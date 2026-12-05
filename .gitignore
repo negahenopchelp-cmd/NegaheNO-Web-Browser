@@ -1,0 +1,8 @@
+bin/
+obj/
+dist/
+*.user
+*.pfx
+*.p12
+.env
+browser-errors.log

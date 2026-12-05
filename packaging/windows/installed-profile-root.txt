@@ -1,0 +1,1 @@
+Installed distribution data-root marker. Do not copy this file into development output folders.
